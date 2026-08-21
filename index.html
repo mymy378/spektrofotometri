@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spektrofotometer Realtime</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f3f6f9;
+      color: #17202a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 850px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.10);
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 5vw, 42px);
+      letter-spacing: 1px;
+    }
+
+    .header p {
+      margin: 0;
+      color: #68737d;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 15px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: #eef1f4;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #999;
+    }
+
+    .status.online {
+      color: #176b3a;
+      background: #e8f7ee;
+    }
+
+    .status.online .status-dot {
+      background: #22a55a;
+    }
+
+    .status.offline {
+      color: #9a2f2f;
+      background: #fdecec;
+    }
+
+    .status.offline .status-dot {
+      background: #d64545;
+    }
+
+    .values {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 26px;
+    }
+
+    .value-card {
+      padding: 25px;
+      border: 1px solid #e5e9ed;
+      border-radius: 18px;
+      text-align: center;
+    }
+
+    .label {
+      color: #68737d;
+      font-size: 15px;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    .value {
+      font-size: clamp(36px, 8vw, 58px);
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .unit {
+      color: #68737d;
+      margin-top: 7px;
+      font-size: 14px;
+    }
+
+    .position-box {
+      border: 1px solid #e5e9ed;
+      border-radius: 18px;
+      padding: 25px;
+      text-align: center;
+    }
+
+    .position-number {
+      font-size: clamp(65px, 15vw, 110px);
+      font-weight: 800;
+      line-height: 1;
+      margin: 10px 0 20px;
+    }
+
+    .positions {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .position {
+      padding: 12px 5px;
+      border-radius: 12px;
+      background: #eef1f4;
+      color: #69737d;
+      font-weight: bold;
+    }
+
+    .position.active {
+      background: #17202a;
+      color: white;
+      transform: scale(1.03);
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 24px;
+      color: #87919a;
+      font-size: 13px;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 12px;
+      }
+
+      .card {
+        padding: 20px;
+        border-radius: 18px;
+      }
+
+      .values {
+        grid-template-columns: 1fr;
+      }
+
+      .position-box,
+      .value-card {
+        padding: 20px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <section class="card">
+      <header class="header">
+        <h1>SPEKTROFOTOMETER</h1>
+        <p>Monitoring data alat secara realtime</p>
+
+        <div id="status" class="status">
+          <span class="status-dot"></span>
+          <span id="statusText">Menghubungkan...</span>
+        </div>
+      </header>
+
+      <section class="values">
+        <div class="value-card">
+          <div class="label">Absorbansi</div>
+          <div id="absorbansi" class="value">0.000</div>
+          <div class="unit">Abs</div>
+        </div>
+
+        <div class="value-card">
+          <div class="label">Lux</div>
+          <div id="lux" class="value">0</div>
+          <div class="unit">Lux</div>
+        </div>
+      </section>
+
+      <section class="position-box">
+        <div class="label">Posisi Alat</div>
+        <div id="positionNumber" class="position-number">1</div>
+
+        <div class="positions">
+          <div id="pos1" class="position">Posisi 1</div>
+          <div id="pos2" class="position">Posisi 2</div>
+          <div id="pos3" class="position">Posisi 3</div>
+          <div id="pos4" class="position">Posisi 4</div>
+        </div>
+      </section>
+
+      <div class="footer">
+        Firebase Realtime Database
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      onValue
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+
+    // Konfigurasi Firebase kamu
+    const firebaseConfig = {
+      apiKey: "AIzaSyC44YKmM9qap7V9GTtDmMHc57_FxGJubTM",
+      authDomain: "spektrofotometri-4c689.firebaseapp.com",
+      databaseURL: "https://spektrofotometri-4c689-default-rtdb.firebaseio.com",
+      projectId: "spektrofotometri-4c689",
+      storageBucket: "spektrofotometri-4c689.firebasestorage.app",
+      messagingSenderId: "883320428159",
+      appId: "1:883320428159:web:ccc9d075305c67acf6914a",
+      measurementId: "G-ZQC9VLE1P9"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const absorbansiEl = document.getElementById("absorbansi");
+    const luxEl = document.getElementById("lux");
+    const positionNumberEl = document.getElementById("positionNumber");
+
+    const statusEl = document.getElementById("status");
+    const statusTextEl = document.getElementById("statusText");
+
+    function setStatus(online) {
+      statusEl.classList.remove("online", "offline");
+
+      if (online) {
+        statusEl.classList.add("online");
+        statusTextEl.textContent = "Terhubung ke Firebase";
+      } else {
+        statusEl.classList.add("offline");
+        statusTextEl.textContent = "Terputus dari Firebase";
+      }
+    }
+
+    function updatePosition(position) {
+      let pos = Number(position);
+
+      if (!Number.isFinite(pos)) {
+        pos = 1;
+      }
+
+      pos = Math.round(pos);
+      pos = Math.max(1, Math.min(4, pos));
+
+      positionNumberEl.textContent = pos;
+
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById(`pos${i}`).classList.toggle(
+          "active",
+          i === pos
+        );
+      }
+    }
+
+    // Membaca status koneksi Firebase.
+    const connectionRef = ref(db, ".info/connected");
+
+    onValue(connectionRef, (snapshot) => {
+      setStatus(snapshot.val() === true);
+    }, () => {
+      setStatus(false);
+    });
+
+    // Membaca data alat secara realtime.
+    // Struktur Firebase:
+    // spektrofotometer/
+    //   absorbansi
+    //   lux
+    //   posisi
+    const alatRef = ref(db, "spektrofotometer");
+
+    onValue(alatRef, (snapshot) => {
+      const data = snapshot.val() || {};
+
+      const absorbansi = Number(data.absorbansi);
+      const lux = Number(data.lux);
+      const posisi = Number(data.posisi);
+
+      absorbansiEl.textContent =
+        Number.isFinite(absorbansi) ? absorbansi.toFixed(3) : "0.000";
+
+      luxEl.textContent =
+        Number.isFinite(lux) ? lux.toLocaleString("id-ID") : "0";
+
+      updatePosition(Number.isFinite(posisi) ? posisi : 1);
+    }, (error) => {
+      console.error("Firebase error:", error);
+      setStatus(false);
+    });
+  </script>
+</body>
+</html>
